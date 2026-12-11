@@ -109,11 +109,17 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: ls -la out
+      - name: Rassembler les fichiers
+        run: |
+          mkdir -p publish
+          find out -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.exe' \) -exec cp {} publish/ \;
+          ls -la publish
+          test -n "$(ls publish/*.dmg 2>/dev/null)"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
           name: Laser Studio ${{ steps.v.outputs.version }}
           body_path: .github/release-notes.md
-          files: out/*
+          fail_on_unmatched_files: true
+          files: publish/*
           make_latest: true
