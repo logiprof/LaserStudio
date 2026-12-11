@@ -1,0 +1,119 @@
+name: Compiler Laser Studio
+
+# Compile les installables Mac et Windows à chaque envoi sur main,
+# puis les publie dans « Releases » (onglet Releases du dépôt).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    name: Mac (Apple Silicon + Intel)
+    runs-on: macos-14
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Assembler l'application
+        run: |
+          npm ci
+          node build.mjs
+          mkdir -p desktop/app && cp dist/index.html desktop/app/index.html
+      - name: Installer Electron
+        working-directory: desktop
+        run: npm ci
+      - name: Compiler (dmg + zip, signature ad hoc)
+        working-directory: desktop
+        run: npx electron-builder --mac --arm64 --x64 --publish never
+      - name: Vérifier la signature
+        working-directory: desktop
+        run: |
+          for app in release/mac*/"Laser Studio.app"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E "Signature|Identifier"
+          done
+      - name: Compiler la version ancien Mac (macOS 10.13 à 11, Intel)
+        working-directory: desktop
+        continue-on-error: true
+        run: >
+          npx electron-builder --mac zip --x64 --publish never
+          -c.electronVersion=22.3.27
+          -c.directories.output=release-legacy
+          '-c.mac.artifactName=LaserStudio-AncienMac-10.13-${arch}-${version}.${ext}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          if-no-files-found: error
+          path: |
+            desktop/release/*.dmg
+            desktop/release/*.zip
+            desktop/release-legacy/*.zip
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Assembler l'application
+        run: |
+          npm ci
+          node build.mjs
+          mkdir -p desktop/app && cp dist/index.html desktop/app/index.html
+      - name: Installer Electron
+        working-directory: desktop
+        run: npm ci
+      - name: Compiler (installateur + zip)
+        working-directory: desktop
+        run: npx electron-builder --win --x64 --publish never
+      - name: Compiler la version ancien PC (Windows 7/8/10, 64 et 32 bits)
+        working-directory: desktop
+        continue-on-error: true
+        run: >
+          npx electron-builder --win zip --x64 --ia32 --publish never
+          -c.electronVersion=22.3.27
+          -c.directories.output=release-legacy
+          '-c.win.artifactName=LaserStudio-AncienWindows-7-8-10-${arch}-${version}.${ext}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          if-no-files-found: error
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.zip
+            desktop/release-legacy/*.zip
+
+  release:
+    name: Publier
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lire la version
+        id: v
+        run: echo "version=$(node -p "require('./desktop/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: Laser Studio ${{ steps.v.outputs.version }}
+          body_path: .github/release-notes.md
+          files: out/*
+          make_latest: true

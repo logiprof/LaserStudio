@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' blob:; worker-src blob:; img-src 'self' data: blob:; connect-src 'none'">
+<title>Laser Studio</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="dot"></span>Laser Studio</div>
+  <input id="projName" class="projname" value="Mon projet" spellcheck="false" aria-label="Nom du projet">
+  <div class="tb-group">
+    <button class="btn ghost" id="btnNew" title="Nouveau projet">Nouveau</button>
+    <button class="btn ghost" id="btnOpen" title="Ouvrir un projet .laserstudio">Ouvrir</button>
+    <button class="btn ghost" id="btnSave" title="Enregistrer le projet">Enregistrer</button>
+  </div>
+  <div class="tb-group">
+    <button class="btn ghost" id="btnGrid">Grille de test</button>
+    <button class="btn ghost" id="btnCalib">Calibrer</button>
+  </div>
+  <div class="spacer"></div>
+  <div class="seg small" id="unitSeg" title="Unité de vitesse">
+    <button data-u="mms" class="on">mm/s</button><button data-u="mmmin">mm/min</button>
+  </div>
+  <button class="btn ghost" id="btnHelp">Aide</button>
+  <div class="export-wrap">
+    <button class="btn primary" id="btnExport">Exporter vers LightBurn</button>
+    <button class="btn primary caret" id="btnExportMore" aria-label="Autres exports">▾</button>
+    <div class="menu" id="exportMenu" hidden>
+      <button data-x="lbrn2">Projet LightBurn (.lbrn2)</button>
+      <button data-x="svg">SVG (vecteurs + images)</button>
+      <button data-x="png">Aperçu simulé (.png)</button>
+      <button data-x="sheet">Fiche de réglages (.txt)</button>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel left">
+    <section class="card">
+      <div class="card-h"><h3>Machine</h3><button class="link" id="btnEditMachine">Personnaliser</button></div>
+      <select id="selMachine" class="full"></select>
+      <label style="margin-top:9px">Tête laser montée<select id="selHead" class="full"></select></label>
+      <div class="chips" id="machineChips"></div>
+      <p class="hint" style="margin-top:6px">✓ Machine et tête mémorisées à chaque ouverture.</p>
+    </section>
+    <section class="card">
+      <div class="card-h"><h3>Matériau</h3><span class="hacts"><button class="link favbtn" id="btnFav">☆ Favori</button><button class="link" id="btnEditMaterial">Personnaliser</button></span></div>
+      <select id="selMaterial" class="full"></select>
+      <div class="row2">
+        <label>Épaisseur<span class="inp"><input type="number" id="inThick" step="0.1" min="0.1"><i>mm</i></span></label>
+        <label>Plaque<span class="inp"><input type="number" id="inSheetW" step="1" min="10"><i>×</i><input type="number" id="inSheetH" step="1" min="10"><i>mm</i></span></label>
+      </div>
+      <div id="matWarn"></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h3>Ajouter</h3></div>
+      <div class="addgrid">
+        <button class="btn tile" id="addImage"><b>Image</b><small>PNG · JPG · WebP</small></button>
+        <button class="btn tile" id="addSvg"><b>Vecteur</b><small>SVG</small></button>
+        <button class="btn tile" id="addText"><b>Texte</b><small>police vectorielle</small></button>
+        <button class="btn tile" id="addShape"><b>Forme</b><small>rect · ellipse · …</small></button>
+      </div>
+      <p class="hint">Astuce : glissez-déposez vos fichiers sur le plateau.</p>
+    </section>
+    <section class="card grow">
+      <div class="card-h"><h3>Objets</h3><span class="muted" id="objCount"></span></div>
+      <ul class="list" id="objList"></ul>
+    </section>
+    <section class="card">
+      <div class="card-h"><h3>Calques</h3><span class="muted" id="totalTime"></span></div>
+      <ul class="list layers" id="layerList"></ul>
+    </section>
+  </aside>
+
+  <section class="stage">
+    <div class="stagebar">
+      <div class="seg" id="viewSeg">
+        <button data-v="design">Design</button><button data-v="sim" class="on">Rendu simulé</button><button data-v="split">Comparer</button>
+      </div>
+      <div class="spacer"></div>
+      <span class="busy" id="busy" hidden>calcul…</span>
+      <label class="perf" title="Économie : aperçu moins détaillé mais beaucoup plus fluide sur un ancien PC"><span class="perf-l">Performance</span>
+        <select id="selPerf"><option value="auto">Auto</option><option value="quality">Qualité</option><option value="eco">Économie (ancien PC)</option></select></label>
+      <div class="zoom">
+        <button class="btn icon" id="zoomOut" aria-label="Zoom arrière">−</button>
+        <span id="zoomVal">100 %</span>
+        <button class="btn icon" id="zoomIn" aria-label="Zoom avant">+</button>
+        <button class="btn ghost sm" id="zoomFit">Ajuster</button>
+        <button class="btn ghost sm" id="zoomSel">Sélection</button>
+      </div>
+    </div>
+    <div class="canvas-wrap" id="cwrap">
+      <canvas id="cv"></canvas>
+      <div class="drop" id="drop" hidden>Déposez pour importer</div>
+      <div class="empty" id="emptyHint">
+        <h2>Commencez par ajouter du contenu</h2>
+        <p>Image, SVG, texte ou forme — l'aperçu simule le rendu sur <b id="emptyMat"></b> avec vos réglages.</p>
+      </div>
+    </div>
+    <div class="statusbar"><span id="stCursor">—</span><span id="stInfo"></span></div>
+  </section>
+
+  <aside class="panel right" id="rightPanel">
+    <section class="card" id="propsCard"></section>
+    <section class="card" id="layerCard"></section>
+    <section class="card" id="suggestCard"></section>
+  </aside>
+</main>
+
+<input type="file" id="fileImage" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" hidden multiple>
+<input type="file" id="fileSvg" accept=".svg,image/svg+xml" hidden multiple>
+<input type="file" id="fileProject" accept=".laserstudio,.json" hidden>
+<input type="file" id="fileLib" accept=".json" hidden>
+
+<dialog id="dlg"><form method="dialog" class="dlg" id="dlgBody"></form></dialog>
+<div class="toast" id="toast" hidden></div>
+
+<script>/*SCRIPT*/</script>
+</body>
+</html>

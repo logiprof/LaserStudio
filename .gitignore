@@ -1,0 +1,6 @@
+node_modules/
+dist/
+desktop/app/
+desktop/release/
+desktop/release-legacy/
+.DS_Store

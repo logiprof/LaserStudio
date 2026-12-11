@@ -1,0 +1,45 @@
+{
+  "name": "laser-studio",
+  "productName": "Laser Studio",
+  "version": "1.3.1",
+  "description": "Préparation de gravure laser avec aperçu simulé et export LightBurn",
+  "author": "Laser Studio",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never",
+    "dist:win": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ch.laserstudio.app",
+    "productName": "Laser Studio",
+    "files": ["main.js", "app/**"],
+    "directories": { "output": "release", "buildResources": "build" },
+    "afterPack": "build/adhoc-sign.js",
+    "fileAssociations": [{ "ext": "laserstudio", "name": "Projet Laser Studio", "role": "Editor" }],
+    "mac": {
+      "target": ["dmg", "zip"],
+      "icon": "build/icon.png",
+      "category": "public.app-category.graphics-design",
+      "identity": null,
+      "artifactName": "LaserStudio-mac-${arch}-${version}.${ext}"
+    },
+    "dmg": { "title": "Laser Studio ${version}" },
+    "win": {
+      "target": ["nsis", "zip"],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false,
+      "artifactName": "LaserStudio-Windows-${arch}-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "language": "1036",
+      "artifactName": "LaserStudio-Windows-Installateur-${version}.${ext}"
+    }
+  }
+}
