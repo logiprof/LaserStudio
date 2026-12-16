@@ -193,3 +193,4 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
 .addgrid .btn.tile { min-width: 0; overflow: hidden; }
 .btn.tile small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1440px) { .row2 { grid-template-columns: 0.95fr 1.55fr; } #inSheetW, #inSheetH { padding-right: 0; } }
+.ungroup { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 9px; background: var(--accbg); border: 1px solid rgba(255,138,31,.35); font-size: 12px; color: #e9ddd0; }

@@ -1,4 +1,4 @@
-# Laser Studio 1.3.1 — installation
+# Laser Studio 1.3.2 — installation
 
 Téléchargez les installables dans l'onglet **Releases** du dépôt GitHub (https://github.com/logiprof/LaserStudio/releases/latest).
 

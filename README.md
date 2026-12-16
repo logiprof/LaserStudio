@@ -4,7 +4,7 @@ Préparation de gravure et de découpe laser, avec aperçu simulé du rendu et e
 
 - Machines et têtes laser (diode, CO2, fibre, infrarouge), mémorisées d'une ouverture à l'autre
 - 25 matériaux, matériau favori sélectionné d'office, alertes de sécurité
-- Import d'images, de SVG, de texte et de formes
+- Import d'images, de SVG, de texte et de formes ; dégroupage des pièces d'un fichier
 - Pour chaque objet : découper, tracer le contour, graver, graver foncé/profond, photo, logo, niveaux de gris, avec des réglages proposés adaptés
 - Rendu simulé, comparaison avant/après, durée estimée
 - Grille de test et calibration sur votre propre machine

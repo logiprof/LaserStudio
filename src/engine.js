@@ -273,6 +273,47 @@ function normalizePolys(polys, box) {
   return { w, h, norm: polys.filter(p => p.pts.length > 1).map(p => ({ closed: p.closed, pts: p.pts.map(([x, y]) => [(x - x0) / w, (y - y0) / h]) })) };
 }
 
+/* ---------- Dégrouper : séparer un dessin en pièces indépendantes ----------
+   Une pièce = un contour fermé extérieur + tout ce qu'il contient (trous, cœurs, textes…).
+   Un contour situé dans un trou d'une pièce (profondeur paire) redevient une pièce à part. */
+function polyArea(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a) / 2; }
+function pointInPoly(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function splitPieces(polys) {
+  const P = polys.map((p, i) => {
+    const b = polysBox([p]);
+    return { p, i, b, closed: p.closed && p.pts.length > 2, area: p.closed && p.pts.length > 2 ? polyArea(p.pts) : 0, parent: -1, depth: 0 };
+  });
+  const closed = P.filter(q => q.closed).sort((a, b) => b.area - a.area);
+  // point de test : milieu du premier segment (évite les sommets partagés)
+  const probe = (q) => { const a = q.p.pts[0], b = q.p.pts[1] || a; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  const contains = (A, B) => A !== B && A.closed && A.area > B.area &&
+    B.b.x0 >= A.b.x0 - 1e-6 && B.b.x1 <= A.b.x1 + 1e-6 && B.b.y0 >= A.b.y0 - 1e-6 && B.b.y1 <= A.b.y1 + 1e-6 &&
+    pointInPoly(...probe(B), A.p.pts);
+  // parent = plus petit contour fermé qui contient (closed triés du plus grand au plus petit)
+  for (const q of P) for (const c of closed) if (contains(c, q)) q.parent = c.i;
+  const byI = new Map(P.map(q => [q.i, q]));
+  const depthOf = (q) => { let d = 0, k = q; while (k.parent >= 0) { d++; k = byI.get(k.parent); } return d; };
+  for (const q of P) q.depth = depthOf(q);
+  // racine de pièce : contour fermé de profondeur paire ; trait ouvert sans parent = pièce à part
+  const rootOf = (q) => {
+    if (q.closed && q.depth % 2 === 0) return q.i;
+    let k = q; while (k.parent >= 0) { k = byI.get(k.parent); if (k.depth % 2 === 0) return k.i; }
+    return q.i;
+  };
+  const groups = new Map();
+  for (const q of P) { const r = rootOf(q); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(q.p); }
+  // ordre de lecture : de haut en bas, puis de gauche à droite
+  return [...groups.values()].map(g => ({ polys: g, box: polysBox(g) }))
+    .sort((a, b) => (Math.abs(a.box.y0 - b.box.y0) > 2 ? a.box.y0 - b.box.y0 : a.box.x0 - b.box.x0));
+}
+
 /* ---------- Analyse d'un attribut d (SVG path) → polylignes ---------- */
 function parsePathD(d, out = []) {
   const n = d.length; let i = 0, cmd = null;

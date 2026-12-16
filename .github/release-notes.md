@@ -1,3 +1,6 @@
+## Nouveauté de cette version
+**Dégrouper les pièces** : quand un fichier SVG (ou un texte) contient plusieurs pièces, un bandeau « Cet objet contient N pièces » apparaît dans le panneau de droite. Le bouton **Dégrouper** (ou Ctrl/⌘ Maj G) crée un objet par pièce, à la même place, chacune avec ses motifs intérieurs (cœurs, trous, gravures…). Vous pouvez ensuite déplacer, tourner ou changer l'opération de chaque pièce. Ctrl/⌘ Z pour regrouper.
+
 ## Quel fichier télécharger ?
 
 | Votre ordinateur | Fichier |

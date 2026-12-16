@@ -170,6 +170,44 @@ function placeCenter(w, h) { const s = sheetRect(); const n = state.items.length
 function fitSize(w, h, maxW, maxH) { const k = Math.min(1, maxW / w, maxH / h); return [w * k, h * k]; }
 function addItem(it) { pushHist(); state.items.push(it); state.sel = it.id; renderAll(); }
 function removeItem(id) { for (const k in BMP) if (k.startsWith(id + '|') && !hist.undo.length) delete BMP[k]; pushHist(); state.items = state.items.filter(i => i.id !== id); delete SIM[id]; delete DES[id]; if (state.sel === id) state.sel = null; cleanupLayers(); renderAll(); }
+/* Pièces d'un objet (cache) */
+const _pieces = new Map();
+function piecesOf(it) {
+  if (it.kind !== 'vector' && it.kind !== 'text') return [];
+  const key = `${it.ver}|${it.w}|${it.h}|${it.flipX}`;
+  const c = _pieces.get(it.id); if (c && c.key === key && c.norm === it.norm) return c.pieces;
+  const pieces = splitPieces(localPolys(it));
+  _pieces.set(it.id, { key, norm: it.norm, pieces });
+  return pieces;
+}
+/* Dégrouper : un objet par pièce, à la même place, sur le même calque */
+function ungroupItem(id) {
+  const it = state.items.find(i => i.id === id); if (!it) return;
+  const pieces = piecesOf(it);
+  if (pieces.length < 2) { toast('Cet objet ne contient qu\'une seule pièce.'); return; }
+  pushHist();
+  const base = it.name.replace(/ #\d+$/, '');
+  const made = pieces.map((pc, n) => {
+    const { x0, y0, x1, y1 } = pc.box;
+    const w = Math.max(x1 - x0, 0.01), h = Math.max(y1 - y0, 0.01);
+    const [cx, cy] = toWorld(it, (x0 + x1) / 2, (y0 + y1) / 2);
+    const norm = pc.polys.map(p => ({ closed: p.closed, pts: p.pts.map(([u, v]) => [(u - x0) / w, (v - y0) / h]) }));
+    return { id: uid(), kind: 'vector', name: `${base} #${n + 1}`, norm, x: round(cx, 3), y: round(cy, 3), w, h, rot: it.rot || 0, lock: true, layer: it.layer, ver: 1, visible: it.visible };
+  });
+  const at = state.items.indexOf(it);
+  state.items.splice(at, 1, ...made);
+  delete SIM[it.id]; _pieces.delete(it.id);
+  state.sel = made[0].id;
+  renderAll();
+  toast(`${made.length} pièces séparées. Ctrl/⌘ Z pour regrouper.`);
+}
+/* Bandeau « Dégrouper » (mis à jour aussi pendant la saisie d'un texte) */
+function fillUngroup(it) {
+  const box = $('#ungroupBox'); if (!box) return;
+  const n = piecesOf(it).length;
+  box.innerHTML = n > 1 ? `<div class="ungroup"><span>${it.kind === 'text' ? 'Ce texte contient' : 'Cet objet contient'} <b>${n} pièces</b>.</span><button class="btn sm primary" id="pUngroup" title="Ctrl/⌘ Maj G">Dégrouper</button></div>` : '';
+  const b = $('#pUngroup'); if (b) b.addEventListener('click', () => ungroupItem(it.id));
+}
 function duplicateItem(id) {
   const it = state.items.find(i => i.id === id); if (!it) return;
   pushHist();
@@ -628,6 +666,7 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (mod && e.key.toLowerCase() === 'd' && it) { e.preventDefault(); duplicateItem(it.id); return; }
+  if (mod && e.shiftKey && e.key.toLowerCase() === 'g' && it) { e.preventDefault(); ungroupItem(it.id); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && it) { e.preventDefault(); removeItem(it.id); return; }
   if (e.key === 'Escape') { state.sel = null; renderPanels(); requestDraw(); return; }
   if (it && e.key.startsWith('Arrow')) {
@@ -722,7 +761,7 @@ function renderProps() {
   const pc = $('#propsCard'), lc = $('#layerCard'), sc = $('#suggestCard');
   if (!it) {
     pc.innerHTML = `<div class="card-h"><h3>Propriétés</h3></div><p class="muted" style="margin:0">Sélectionnez un objet sur le plateau pour régler sa position, son calque et ses paramètres laser.</p>
-      <div class="sub">Raccourcis</div><p class="muted" style="margin:0;font-size:11.5px;line-height:1.7">Molette : zoom · Glisser le fond : déplacer la vue<br>Maj : proportions libres / rotation par 15°<br>Flèches : déplacer (Maj ×10) · Suppr : effacer<br>Ctrl/⌘ Z : annuler · Ctrl/⌘ D : dupliquer · F : ajuster</p>`;
+      <div class="sub">Raccourcis</div><p class="muted" style="margin:0;font-size:11.5px;line-height:1.7">Molette : zoom · Glisser le fond : déplacer la vue<br>Maj : proportions libres / rotation par 15°<br>Flèches : déplacer (Maj ×10) · Suppr : effacer<br>Ctrl/⌘ Z : annuler · Ctrl/⌘ D : dupliquer · F : ajuster<br>Ctrl/⌘ Maj G : dégrouper les pièces</p>`;
     lc.innerHTML = ''; sc.innerHTML = '';
     return;
   }
@@ -761,6 +800,7 @@ function renderProps() {
   } else if (it.kind === 'shape' && it.shape === 'rect') {
     h += `<div class="sub">Forme</div>${slider('Coins arrondis', 'sR', it.radius || 0, 0, round(Math.min(it.w, it.h) / 2, 1), 0.5, v => v + ' mm')}`;
   }
+  if (it.kind === 'vector' || it.kind === 'text') h += `<div id="ungroupBox"></div>`;
   h += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px"><button class="btn sm" id="pDup">Dupliquer</button><button class="btn sm" id="pCenter">Centrer</button><span class="spacer"></span><button class="btn sm danger" id="pDel">Supprimer</button></div>`;
   pc.innerHTML = h;
   if (it.kind === 'text') $('#tAlign').value = it.align;
@@ -792,6 +832,7 @@ function bindProps(it) {
     renderAll();
   });
   $$('#propsCard [data-op]').forEach(b => b.addEventListener('click', () => { if (b.dataset.op !== opOf(state.layers[it.layer])) { setItemOp(it, b.dataset.op); toast(`${it.name} : ${OPS[b.dataset.op].label.toLowerCase()} — réglages proposés mis à jour.`); } }));
+  fillUngroup(it);
   on('pDup', 'click', () => duplicateItem(it.id));
   on('pDel', 'click', () => removeItem(it.id));
   on('pCenter', 'click', () => { pushHist(); const s = sheetRect(); it.x = s.x + s.w / 2; it.y = s.y + s.h / 2; renderProps(); commit(); });
@@ -808,7 +849,7 @@ function bindProps(it) {
   }
   if (it.kind === 'text') {
     let tt = null;
-    const regen = () => { const n = makeTextNorm(it); if (!n) return; const k = it.h / (it.nh || n.h); it.norm = n.norm; it.w = round(n.w * k, 2); it.h = round(n.h * k, 2); it.nh = n.h; it.nw = n.w; it.ver = (it.ver || 0) + 1; const ph = $('#pH'); if (ph) ph.value = it.h; requestDraw(); renderLists(); autosave(); const pw = $('#pW'); if (pw) pw.value = it.w; };
+    const regen = () => { const n = makeTextNorm(it); if (!n) return; const k = it.h / (it.nh || n.h); it.norm = n.norm; it.w = round(n.w * k, 2); it.h = round(n.h * k, 2); it.nh = n.h; it.nw = n.w; it.ver = (it.ver || 0) + 1; const ph = $('#pH'); if (ph) ph.value = it.h; fillUngroup(it); requestDraw(); renderLists(); autosave(); const pw = $('#pW'); if (pw) pw.value = it.w; };
     on('txtArea', 'focus', () => pushHist());
     on('txtArea', 'input', e => { it.text = e.target.value; it.name = (e.target.value.split('\n')[0] || 'Texte').slice(0, 30); clearTimeout(tt); tt = setTimeout(regen, 120); });
     on('tFont', 'change', e => { pushHist(); it.font = e.target.value; regen(); });
